@@ -46,6 +46,27 @@
     return list.sort(function (a, b) { var x = a.due || t, y = b.due || t; return x < y ? -1 : x > y ? 1 : (a.own - b.own) || (a.r.rank || 999) - (b.r.rank || 999); });
   }
   function vAt(s) { var x = /^(\d{1,2}):(\d{2})$/.exec(s.visitAt || ""); return x ? clock((+x[1]) * 60 + (+x[2])) : ""; }
+  /* Places worth driving to next, in order. A visit that is due comes first, then value times the
+     chance of a yes, marked down for distance. Spots where a head office decides are left out: phone those. */
+  function visitDue(s) { return !!(s.visitAt || /\b(go |visit|in person|be at|stop by|drop off)/i.test(s.todo || "")); }
+  function visitNext() {
+    var rows = R.rows.filter(function (r) {
+      var s = r.spot, due = visitDue(s);
+      if (!r.open || !M.hasGeo(s) || s.status === "not_now") return false;
+      if (due) return true;
+      return !r.far && r.how !== "call" && s.status === "new" && r.go > 0;
+    });
+    var t = today();
+    function now(r) { return visitDue(r.spot) && (!r.spot.followUp || r.spot.followUp <= t) ? 1 : 0; }
+    return rows.sort(function (a, b) { return (now(b) - now(a)) || (b.go - a.go); });
+  }
+  function howPill(r) {
+    if (!r.open) return "";
+    var s = "";
+    if (r.how === "call") s += '<span class="pill warn">Call first</span>'; else if (r.how === "office") s += '<span class="pill">Ask at the office</span>';
+    if (r.far) s += '<span class="pill warn">Far</span>';
+    return s;
+  }
   function todoRow(a) {
     var s = a.r.spot, ph = phoneOf(s), late = !a.due || a.due <= today();
     return '<div class="todo"><button class="tick" data-act="todo-done" data-id="' + esc(s.id) + '" aria-label="Mark done: ' + esc(a.text) + '"></button><div class="grow"><button class="tx" data-act="open" data-id="' + esc(s.id) + '"><b>' + esc(a.text) + '</b><span class="small muted">' + esc(s.name) + (s.contact ? " · " + esc(String(s.contact).split(/[.(]/)[0].slice(0, 60)) : "") + (vAt(s) ? " · be there at " + vAt(s) : "") + '</span></button><div class="pills"><span class="pill ' + (late ? "bad" : "warn") + '">' + esc(dueLabel(a.due)) + "</span>" + (ph ? (/\btext\b/i.test(a.text) ? '<a class="pill act" href="' + esc(smsHref(s)) + '">Text</a>' : "") + '<a class="pill act" href="tel:' + ph + '">Call</a>' : (s.phone ? '<a class="pill act" href="tel:' + esc(String(s.phone).replace(/[^0-9+]/g, "")) + '">Call store</a>' : "")) + (httpsOnly(s.maps) ? '<a class="pill act" href="' + esc(s.maps) + '">Directions</a>' : "") + "</div></div></div>";
@@ -131,17 +152,19 @@
   }
   function empty() { return !D.loaded ? '<div class="card"><span class="muted">Loading your spots…</span></div>' : (spotsArr().length ? '<div class="card"><span class="muted">No spots match.</span></div>' : '<div class="card"><b>No spots on this phone yet.</b><span class="muted">Load your data file: tap Restore and choose lj-starting-data.json, or a backup from another phone.</span><label class="btn primary">Restore from a file<input type="file" id="restore-file" accept=".json,application/json" class="hide"></label></div>'); }
 
-  function spotRow(r, showFollow) {
+  function spotRow(r, showFollow, num) {
     var s = r.spot, e = r.est;
     var meta = '<span class="st s-' + esc(s.status) + '">' + esc(M.STATUSES[s.status] || s.status) + "</span><span>" + esc(catLabel(s.cat)) + "</span>";
     if (r.drive != null) meta += "<span>" + Math.round(r.drive) + " min</span>";
     var tags = "";
     if (showFollow && s.followUp) tags += '<span class="pill ' + (s.followUp <= today() ? "bad" : "warn") + '">' + esc(fmtDate(s.followUp)) + "</span>";
-    if (s.todo && r.open) tags += '<span class="pill move">Your move</span>';
+    if (s.todo && r.open && !num) tags += '<span class="pill move">Your move</span>';
+    if (num && (s.visitAt || (visitDue(s) && s.followUp))) tags += '<span class="pill s-contacted">' + esc((s.followUp ? fmtDate(s.followUp) : "") + (s.visitAt ? (s.followUp ? ", " : "Be there at ") + vAt(s) : "")) + "</span>";
+    tags += howPill(r);
     if (s.unlocks) tags += '<span class="pill">Opens ' + esc(s.unlocks) + " more</span>";
     if (e.basis === "count") tags += '<span class="pill s-placed">Your count</span>'; else if (e.basis === "sales") tags += '<span class="pill s-placed">Real sales</span>';
     var right = e.likely ? '<b class="num">' + money(e.likely.profit) + '<small>/mo</small></b><span class="small muted num">' + money(e.low.profit) + "–" + money(e.high.profit) + "</span>" + (r.open ? '<span class="small muted num">' + pct(r.pYes) + " yes</span>" : "") : '<span class="small muted">No estimate</span>';
-    return '<button class="spot" data-act="open" data-id="' + esc(s.id) + '"><span class="rk num">' + (r.rank || "") + '</span><span class="grow"><span class="nm">' + esc(s.name) + '</span><span class="meta">' + meta + "</span>" + (tags ? '<span class="pills">' + tags + "</span>" : "") + '</span><span class="rt">' + right + '</span><span class="chev" aria-hidden="true"></span></button>';
+    return '<button class="spot" data-act="open" data-id="' + esc(s.id) + '"><span class="rk num">' + (num || r.rank || "") + '</span><span class="grow"><span class="nm">' + esc(s.name) + '</span><span class="meta">' + meta + "</span>" + (tags ? '<span class="pills">' + tags + "</span>" : "") + '</span><span class="rt">' + right + '</span><span class="chev" aria-hidden="true"></span></button>';
   }
   function last30() {
     var end = Date.now(), startT = end - 30 * 864e5, tot = 0, packs = 0;
@@ -250,14 +273,15 @@
     } else if (next.length) {
       h += heroCard({ r: next[0], text: "Go pitch " + next[0].spot.name, due: "" }, true) + '<p class="foot">Nothing is waiting on you, so this is your best spot not yet visited.</p>';
     }
+    var vn = visitNext().slice(0, 5);
+    if (vn.length) h += '<section id="visit-next"><h3>Visit next, in order</h3><div class="list">' + vn.map(function (r, i) { return spotRow(r, false, i + 1); }).join("") + '</div><div class="row"><button class="btn primary" data-act="plan-visits">Plan today\'s route</button><button class="btn" data-act="set-filter" data-v="visit" data-go="spots">See the full order</button></div><p class="foot">Best first: profit times the chance of a yes, marked down for the drive. A date means that visit is set for that day. Stores where a head office decides are left out, because a visit there cannot get a yes.</p></section>';
     h += idleCard(placed);
     h += dailyCard(dueNow, placed);
     var pr = D.cfg.route; if (pr && pr.date >= t && Array.isArray(pr.sel)) h += '<button class="card plan" data-act="plan-route" data-go="1"><span class="grow"><b>' + esc(fmtDate(pr.date)) + " visit route</b><span class=\"small muted\">" + pr.sel.length + ' stops, in the best order from home. Tap to open it.</span></span><span class="chev" aria-hidden="true"></span></button>';
     if (waiting.length) h += fold("waiting", "Waiting on them", waiting.length, '<div class="list">' + waiting.map(function (r) { return spotRow(r); }).join("") + '</div><p class="foot">These have no next step or date. Open one and set a day to check in so it does not go quiet.</p>');
     if (later.length) h += fold("later", "Coming up later", later.length, '<div class="list">' + later.map(todoRow).join("") + "</div>");
     h += fold("goal", "Goal and numbers", null, goalCard(placed, l30, open.length, dueNow));
-    h += fold("best", "Best spots you have not visited", next.length, '<div class="list">' + next.map(function (r) { return spotRow(r); }).join("") + '</div><a class="btn primary wide" href="#route">Plan a visit route</a>');
-    h += fold("help", "How to use this app", null, '<div class="card help"><ol><li>The blue card is the one thing to do now. Tap its main button, then <b>Mark done</b> and write the next step.</li><li>After every visit, call or text, open the spot and tap what happened.</li><li><b>Daily check</b> shows if today is done. Copy the report and paste it to Claude for your next moves.</li><li><b>Spots</b> ranks every place. <b>Route</b> puts a day of visits in order. The call list is under Spots.</li><li>Once a machine is placed, log its sales each week in <b>Sales</b>.</li></ol></div>');
+    h += fold("help", "How to use this app", null, '<div class="card help"><ol><li>The blue card is the one thing to do now. Tap its main button, then <b>Mark done</b> and write the next step.</li><li>After every visit, call or text, open the spot and tap what happened.</li><li><b>Daily check</b> shows if today is done. Copy the report and paste it to Claude for your next moves.</li><li><b>Visit next</b> lists the places worth driving to, in order. <b>Spots</b> ranks every place. <b>Route</b> puts a day of visits in order. The call list is under Spots.</li><li>Once a machine is placed, log its sales each week in <b>Sales</b>.</li></ol></div>');
     return h;
   }
   function calText() {
@@ -266,9 +290,11 @@
   }
 
   function filtered() {
-    var q = UI.q.trim().toLowerCase(), rows = R.rows.filter(function (r) {
+    var vlist = UI.filter === "visit" ? visitNext() : [], vset = vlist.map(function (r) { return r.spot.id; });
+    var q = UI.q.trim().toLowerCase(), rows = (UI.filter === "visit" ? vlist : R.rows).filter(function (r) {
       var s = r.spot, st = s.status;
       if (UI.filter === "open" && !r.open) return false;
+      if (UI.filter === "visit" && vset.indexOf(s.id) < 0) return false;
       if (UI.filter === "progress" && !(st === "contacted" || st === "interested" || st === "deciding" || st === "not_now" || st === "yes")) return false;
       if (UI.filter === "new" && st !== "new") return false;
       if (UI.filter === "move" && !(r.open && (s.todo || (s.followUp && s.followUp <= today())))) return false;
@@ -287,15 +313,16 @@
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? " selected" : "") + ">" + esc(label) + "</option>"; }
   function opts(map, cur) { return Object.keys(map).map(function (k) { return opt(k, map[k].label || map[k], cur); }).join(""); }
 
-  var FILTERS = [["open", "Open"], ["move", "Your move"], ["call", "Call list"], ["new", "Not contacted"], ["progress", "In progress"], ["placed", "Placed"], ["closed", "No"], ["all", "All"]];
+  var FILTERS = [["open", "Open"], ["visit", "Visit next"], ["move", "Your move"], ["call", "Call list"], ["new", "Not contacted"], ["progress", "In progress"], ["placed", "Placed"], ["closed", "No"], ["all", "All"]];
   function vSpots() {
     var rows = filtered();
     var h = '<div class="searchrow"><input type="search" id="f-q" value="' + esc(UI.q) + '" placeholder="Search name or street" aria-label="Search"><button class="btn primary round" data-act="new-spot" aria-label="Add a spot" title="Add a spot">+</button></div>';
     h += '<div class="chips" role="group" aria-label="Show">' + FILTERS.map(function (f) { return '<button class="chip' + (UI.filter === f[0] ? " on" : "") + '" data-act="set-filter" data-v="' + f[0] + '" aria-pressed="' + (UI.filter === f[0]) + '">' + f[1] + "</button>"; }).join("") + "</div>";
     h += '<div class="toolbar"><select id="f-cat" class="mini" aria-label="Type of place"><option value="">All types</option>' + opts(M.DEFAULTS.cat, UI.cat) + '</select><select id="f-sort" class="mini" aria-label="Sort">' + opt("rank", "By rank", UI.sort) + opt("near", "Nearest", UI.sort) + opt("profit", "By profit", UI.sort) + opt("follow", "By follow-up", UI.sort) + '</select><span class="grow"></span><div class="seg" role="group" aria-label="View"><button data-act="set-view" data-v="list" class="' + (UI.view === "map" ? "" : "on") + '">List</button><button data-act="set-view" data-v="map" class="' + (UI.view === "map" ? "on" : "") + '">Map</button></div></div>';
-    h += UI.view === "map" ? vMap(rows) : '<div class="list" id="list">' + (rows.length ? rows.map(function (r) { return UI.filter === "call" ? callRow(r) : spotRow(r, UI.sort === "follow"); }).join("") : empty()) + "</div>";
+    h += UI.view === "map" ? vMap(rows) : '<div class="list" id="list">' + (rows.length ? rows.map(function (r, i) { return UI.filter === "call" ? callRow(r) : spotRow(r, UI.sort === "follow", UI.filter === "visit" && UI.sort === "rank" ? i + 1 : 0); }).join("") : empty()) + "</div>";
     if (UI.filter === "call") h += '<p class="foot">' + rows.length + " places you have not contacted and have no visit planned for, best first. Call, then tap what happened. It saves a dated note and moves on. Ask: who decides on placing machines, and what is their name and email?</p>"; else
-    h += '<p class="foot">' + rows.length + " spots. Each shows middle-case profit a month, the cautious-to-strong range, and the chance of a yes. All are estimates.</p>";
+    if (UI.filter === "visit") h += '<p class="foot">' + rows.length + " places worth driving to, in order. A visit that is due today comes first. After that it is profit times the chance of a yes, marked down for the drive. Nothing past " + Math.round(R.S.maxDrive) + " minutes is on this list, and no store where a head office decides.</p>"; else
+    h += '<p class="foot">' + rows.length + " spots, best first: middle-case profit times the chance of a yes, marked down for the drive. Call first means a head office decides, so phone before you drive. Far means past " + Math.round(R.S.maxDrive) + " minutes. All numbers are estimates.</p>";
     return h;
   }
   var LMAP = null;
@@ -423,8 +450,8 @@
   /* ---------- route ---------- */
   function routeCands() { return R.rows.filter(function (r) { return r.open && M.hasGeo(r.spot); }); }
   function autoPick() {
-    var S = Object.assign({}, R.S), budget = UI.routeHours * 60, picked = [], cands = routeCands().slice().sort(function (a, b) {
-      var ad = a.spot.followUp && a.spot.followUp <= UI.routeDate ? 1 : 0, bd = b.spot.followUp && b.spot.followUp <= UI.routeDate ? 1 : 0; return (bd - ad) || (b.ev - a.ev);
+    var S = Object.assign({}, R.S), budget = UI.routeHours * 60, picked = [], cands = visitNext().filter(function (r) { return !(visitDue(r.spot) && r.spot.followUp && r.spot.followUp > UI.routeDate); }).sort(function (a, b) {
+      var ad = visitDue(a.spot) && a.spot.followUp && a.spot.followUp <= UI.routeDate ? 1 : 0, bd = visitDue(b.spot) && b.spot.followUp && b.spot.followUp <= UI.routeDate ? 1 : 0; return (bd - ad) || (b.go - a.go);
     });
     cands.forEach(function (r) { if (picked.length >= 12) return; var trial = picked.concat([r.spot]); if (M.route(trial, S, 0).totalMin <= budget) picked = trial; });
     UI.routeSel = picked.map(function (s) { return s.id; });
@@ -446,7 +473,7 @@
     } else h += '<div class="card"><span class="muted">No stops picked. Tick spots below or use the button above.</span></div>';
     h += '<h3>Pick stops</h3><div class="list">' + routeCands().slice(0, 40).map(function (r) {
       var on = UI.routeSel.indexOf(r.spot.id) >= 0;
-      return '<label class="spot" style="grid-template-columns:28px 1fr auto;cursor:pointer;align-items:start"><input type="checkbox" data-route="' + esc(r.spot.id) + '"' + (on ? " checked" : "") + ' style="width:20px;height:20px;margin-top:2px"><span class="grow"><span class="nm">' + esc(r.spot.name) + '</span><span class="meta"><span>Rank ' + r.rank + "</span><span>" + Math.round(r.drive) + ' min from home</span><span class="st s-' + esc(r.spot.status) + '">' + esc(M.STATUSES[r.spot.status]) + '</span></span></span><span class="rt small muted num">' + pct(r.pYes) + " yes</span></label>";
+      return '<label class="spot" style="grid-template-columns:28px 1fr auto;cursor:pointer;align-items:start"><input type="checkbox" data-route="' + esc(r.spot.id) + '"' + (on ? " checked" : "") + ' style="width:20px;height:20px;margin-top:2px"><span class="grow"><span class="nm">' + esc(r.spot.name) + '</span><span class="meta"><span>Rank ' + r.rank + "</span><span>" + Math.round(r.drive) + ' min from home</span>' + (r.how === "call" ? "<span>Call first</span>" : "") + (r.far ? "<span>Far</span>" : "") + '<span class="st s-' + esc(r.spot.status) + '">' + esc(M.STATUSES[r.spot.status]) + '</span></span></span><span class="rt small muted num">' + pct(r.pYes) + " yes</span></label>";
     }).join("") + "</div>";
     return h;
   }
@@ -537,7 +564,7 @@
       h += "</div>";
     }
     h += $("tpl-official").innerHTML;
-    h += '<div class="card"><h3>Your numbers</h3><div class="scroll"><table><tr><th>Pack</th><th>Price</th><th>Cost</th><th>Card fee</th><th>Store 10%</th><th>You keep</th></tr>' + [["Japanese / Chinese", "jp"], ["English", "en"], ["151", "p151"], ["Average at your mix", "avg"]].map(function (x) { var p = pp[x[1]]; return "<tr><td>" + x[0] + "</td><td>$" + p.price.toFixed(2) + "</td><td>$" + p.cost.toFixed(2) + "</td><td>$" + p.fee.toFixed(2) + "</td><td>$" + p.share.toFixed(2) + "</td><td><b>$" + p.profit.toFixed(2) + "</b></td></tr>"; }).join("") + '</table></div><span class="small muted">Store share is 10% of the price after the card fee, as your agreement says. Mix assumed: ' + pct(S.mix.jp) + " $8 packs, " + pct(S.mix.en) + " English, " + pct(S.mix.p151) + ' 151. Once you log sales, the real average price replaces this.</span><div class="row"><label class="f">Share of people who buy, middle case (%)<input type="number" data-cfg="capture" step="0.01" min="0.01" value="' + (S.capture * 100).toFixed(2) + '"></label><label class="f">Minutes per visit stop<input type="number" data-cfg="stopMin" min="5" value="' + esc(S.stopMin) + '"></label><label class="f">Other monthly cost per machine ($)<input type="number" data-cfg="otherMonthly" min="0" value="' + esc(S.otherMonthly) + '"></label></div></div>';
+    h += '<div class="card"><h3>Your numbers</h3><div class="scroll"><table><tr><th>Pack</th><th>Price</th><th>Cost</th><th>Card fee</th><th>Store 10%</th><th>You keep</th></tr>' + [["Japanese / Chinese", "jp"], ["English", "en"], ["151", "p151"], ["Average at your mix", "avg"]].map(function (x) { var p = pp[x[1]]; return "<tr><td>" + x[0] + "</td><td>$" + p.price.toFixed(2) + "</td><td>$" + p.cost.toFixed(2) + "</td><td>$" + p.fee.toFixed(2) + "</td><td>$" + p.share.toFixed(2) + "</td><td><b>$" + p.profit.toFixed(2) + "</b></td></tr>"; }).join("") + '</table></div><span class="small muted">Store share is 10% of the price after the card fee, as your agreement says. Mix assumed: ' + pct(S.mix.jp) + " $8 packs, " + pct(S.mix.en) + " English, " + pct(S.mix.p151) + ' 151. Once you log sales, the real average price replaces this.</span><div class="row"><label class="f">Share of people who buy, middle case (%)<input type="number" data-cfg="capture" step="0.01" min="0.01" value="' + (S.capture * 100).toFixed(2) + '"></label><label class="f">Minutes per visit stop<input type="number" data-cfg="stopMin" min="5" value="' + esc(S.stopMin) + '"></label><label class="f">Farthest drive worth making (minutes)<input type="number" data-cfg="maxDrive" min="5" max="120" value="' + esc(S.maxDrive) + '"></label><label class="f">Other monthly cost per machine ($)<input type="number" data-cfg="otherMonthly" min="0" value="' + esc(S.otherMonthly) + '"></label></div></div>';
     h += $("tpl-how").innerHTML;
     h += '<div class="card"><h3>This device</h3><div class="row"><label class="f">Your name on notes<input type="text" id="me" value="' + esc(me) + '" placeholder="LJ or Lane"></label></div><div class="row"><button class="btn" data-act="copy-csv">Copy all spots as a spreadsheet</button>' + (D.downloads ? '<button class="btn" data-act="dl-csv">Download spreadsheet</button>' : "") + '</div><span class="small muted" id="copy-msg"></span></div>';
     var gc = goalCfg();
@@ -584,7 +611,8 @@
     else if (act === "help-off") { try { localStorage.setItem("lj-help-off", "1"); } catch (x) {} render(); }
     else if (act === "merge-go") { var mf = $("merge-file"); if (mf) mf.click(); }
     else if (act === "set-view") { UI.view = el.dataset.v === "map" ? "map" : "list"; UI.mapView = null; render(); }
-    else if (act === "set-filter") { UI.filter = el.dataset.v; UI.mapView = null; render(); }
+    else if (act === "set-filter") { UI.filter = el.dataset.v; UI.mapView = null; if (el.dataset.go) { UI.sort = "rank"; UI.view = "list"; UI.cat = ""; UI.q = ""; location.hash = el.dataset.go; } render(); }
+    else if (act === "plan-visits") { var pd = today(); if (new Date(pd + "T12:00:00").getDay() === 0) pd = plusDays(1); var pv = visitNext().filter(function (r) { return !(visitDue(r.spot) && r.spot.followUp && r.spot.followUp > pd); }).slice(0, 5); UI.routeSel = pv.map(function (r) { return r.spot.id; }); UI.routeDate = pd; location.hash = "route"; render(); }
     else if (act === "new-spot") { var name = ($("f-q").value || "").trim(); if (!name) { name = (window.prompt("Name of the new spot") || "").trim(); if (!name) return; } banner(""); UI.q = ""; UI.open = addSpot({ name: name, address: "", notes: [{ d: today(), by: me || "You", t: "Added by hand." }] }); render(); }
     else if (act === "del-spot" && s) { if (el.dataset.sure) { UI.open = null; delete D.spots[id]; recompute(); render(); chain("s:" + id, function () { return D.db.doc("spots/" + id).delete(); }); } else { el.dataset.sure = "1"; el.textContent = "Tap again to delete"; } }
     else if (act === "add-note" && s) { var t = $("note-text").value.trim(); if (!t) return; saveSpot(id, { notes: (s.notes || []).concat([{ d: today(), by: me || "You", t: t }]).slice(-60) }); render(); }

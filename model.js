@@ -23,7 +23,7 @@
     },
     yesPrior: { owner: [2, 6], local_chain: [1.2, 6.8], corporate: [0.4, 7.6], leasing: [0.8, 7.2], unknown: [1.2, 6.8] },
     stageOdds: { "new": 1, contacted: 1, interested: 2.5, deciding: 3, not_now: 0.3 },
-    machineCost: 2181.6, mph: 28, roadFactor: 1.3, stopMin: 20
+    machineCost: 2181.6, mph: 28, roadFactor: 1.3, stopMin: 20, nearMin: 12, maxDrive: 20
   };
 
   var DECISIONS = { owner: "Owner decides on site", local_chain: "Local chain office", corporate: "Corporate / HQ", leasing: "Mall leasing office", unknown: "Not known yet" };
@@ -167,15 +167,32 @@
     return Math.min(0.9, odds / (1 + odds));
   }
 
+  /* How a spot moves forward. "walk": someone on site can say yes. "office": a mall management
+     or leasing desk. "call": a head office decides, so a store visit cannot get a yes. */
+  function reach(spot) {
+    if (spot.reach === "walk" || spot.reach === "office" || spot.reach === "call") return spot.reach;
+    return spot.decision === "corporate" || spot.decision === "local_chain" ? "call" : spot.decision === "leasing" ? "office" : "walk";
+  }
+  /* Far drives cost time on every pitch visit and every restock, so they are marked down. */
+  function distFactor(drive, S) {
+    if (drive == null || drive <= S.nearMin) return 1;
+    if (drive <= S.maxDrive) return 1 - 0.4 * (drive - S.nearMin) / Math.max(1, S.maxDrive - S.nearMin);
+    return Math.max(0.2, 0.45 - 0.25 * (drive - S.maxDrive) / 10);
+  }
+
   function rank(spots, sales, over) {
-    var S = settings(over), cal = calibrate(spots, sales, S);
+    var S = settings(over), cal = calibrate(spots, sales, S), idx = {};
+    (spots || []).forEach(function (s) { idx[s.id] = s; });
     var rows = (spots || []).map(function (s) {
-      var est = estimate(s, S, cal, sales), p = pYes(s, spots, S);
+      /* A head office has no shoppers of its own. It is valued by the store it decides for. */
+      var src = s.standsFor && idx[s.standsFor] && idx[s.standsFor] !== s ? idx[s.standsFor] : s;
+      var est = estimate(src, S, cal, sales), p = pYes(s, spots, S);
       var profit = est.likely ? Math.max(0, est.likely.profit) : 0;
       var ev = p * profit * (1 + 0.25 * Math.min(s.unlocks || 0, 4));
-      return { spot: s, est: est, pYes: p, ev: ev, open: !!OPEN[s.status], drive: hasGeo(s) ? driveMin(S.home, s, S) : null };
+      var drive = hasGeo(s) ? driveMin(S.home, s, S) : null;
+      return { spot: s, est: est, pYes: p, ev: ev, go: ev * distFactor(drive, S), far: drive != null && drive > S.maxDrive, how: reach(s), open: !!OPEN[s.status], drive: drive };
     });
-    rows.sort(function (x, y) { return (y.open - x.open) || (y.ev - x.ev); });
+    rows.sort(function (x, y) { return (y.open - x.open) || (y.go - x.go) || (y.ev - x.ev); });
     var r = 0; rows.forEach(function (x) { x.rank = x.open ? ++r : null; });
     return { rows: rows, cal: cal, S: S, perPack: perPack(S) };
   }
@@ -291,6 +308,6 @@
     return out;
   }
 
-  var api = { DEFAULTS: DEFAULTS, DECISIONS: DECISIONS, STATUSES: STATUSES, OPEN: OPEN, settings: settings, hav: hav, hasGeo: hasGeo, driveMin: driveMin, perPack: perPack, reviewPrior: reviewPrior, traffic: traffic, dailyEntries: dailyEntries, actual: actual, calibrate: calibrate, estimate: estimate, pYes: pYes, rank: rank, route: route, mapsLinks: mapsLinks, simulate: simulate, guessColumns: guessColumns, parseCSV: parseCSV, summarizeRows: summarizeRows, parseDate: parseDate, parseMoney: parseMoney };
+  var api = { DEFAULTS: DEFAULTS, DECISIONS: DECISIONS, STATUSES: STATUSES, OPEN: OPEN, settings: settings, hav: hav, hasGeo: hasGeo, driveMin: driveMin, perPack: perPack, reviewPrior: reviewPrior, traffic: traffic, dailyEntries: dailyEntries, actual: actual, calibrate: calibrate, estimate: estimate, pYes: pYes, reach: reach, distFactor: distFactor, rank: rank, route: route, mapsLinks: mapsLinks, simulate: simulate, guessColumns: guessColumns, parseCSV: parseCSV, summarizeRows: summarizeRows, parseDate: parseDate, parseMoney: parseMoney };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.LJModel = api;
 })(typeof self !== "undefined" ? self : this);

@@ -76,12 +76,14 @@
       if (!d || typeof d.spots !== "object") throw new Error("That file is not an LJ Card Vending data file.");
       if (o.saved && (data.applied || []).indexOf(o.saved) >= 0) throw new Error("This update is already on this phone.");
       function empty(v) { return v === undefined || v === null || v === ""; }
-      function fill(cur, inc) { Object.keys(inc).forEach(function (k) { if (empty(cur[k])) { if (!empty(inc[k])) { cur[k] = inc[k]; filled++; } } else if (cur[k] && inc[k] && typeof cur[k] === "object" && typeof inc[k] === "object" && !Array.isArray(cur[k]) && !Array.isArray(inc[k])) fill(cur[k], inc[k]); }); }
+      /* Next steps and dates belong to the phone. An update never puts back one you finished. */
+      var KEEP = { todo: 1, followUp: 1, followUpSuggested: 1, draft: 1, draftSubj: 1, visitAt: 1, visitWhy: 1 };
+      function fill(cur, inc, skip) { Object.keys(inc).forEach(function (k) { if (skip && skip[k]) return; if (empty(cur[k])) { if (!empty(inc[k])) { cur[k] = inc[k]; filled++; } } else if (cur[k] && inc[k] && typeof cur[k] === "object" && typeof inc[k] === "object" && !Array.isArray(cur[k]) && !Array.isArray(inc[k])) fill(cur[k], inc[k]); }); }
       function addNew(cur, inc, key) { if (!Array.isArray(inc)) return cur; cur = Array.isArray(cur) ? cur : []; inc.forEach(function (n) { var k = key(n); if (!cur.some(function (c) { return key(c) === k; })) { cur.push(n); filled++; } }); return cur; }
       Object.keys(d.spots).forEach(function (id) {
         var cur = data.spots[id], inc = d.spots[id];
         if (!cur) { data.spots[id] = inc; added++; return; }
-        fill(cur, inc);
+        fill(cur, inc, KEEP);
         cur.notes = addNew(cur.notes, inc.notes, function (n) { return (n.d || "") + "|" + (n.t || ""); });
         cur.sources = addNew(cur.sources, inc.sources, function (n) { return n.u || ""; });
       });
