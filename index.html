@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LJ Card Vending location finder</title>
+
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="LJ Vending">
+<link rel="stylesheet" href="leaflet.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* iOS-style look: system font, grouped inset cards, translucent bars, tinted buttons. */
+:root{--bg:#f2f2f7;--surface:#ffffff;--ink:#000000;--muted:#6e6e73;--line:rgba(60,60,67,.16);--fill:rgba(118,118,128,.12);--accent:#007aff;--accent-ink:#ffffff;--soft:rgba(0,122,255,.10);--good:#248a3d;--warn:#c93400;--bad:#d70015;--info:#5856d6;--bar:rgba(249,249,249,.86);
+--display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;--body:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000000;--surface:#1c1c1e;--ink:#ffffff;--muted:#98989f;--line:rgba(84,84,88,.6);--fill:rgba(118,118,128,.24);--accent:#0a84ff;--accent-ink:#ffffff;--soft:rgba(10,132,255,.18);--good:#30d158;--warn:#ff9f0a;--bad:#ff453a;--info:#7d7aff;--bar:rgba(22,22,24,.84);color-scheme:dark}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.38 var(--body);-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.15;text-wrap:balance}
+h1{font-size:34px;font-weight:700;letter-spacing:.01em}
+h2{font-size:20px;font-weight:600;letter-spacing:-.02em}
+h3{font-size:13px;font-weight:400;text-transform:uppercase;letter-spacing:.02em;color:var(--muted)}
+a{color:var(--accent);text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}.small{font-size:13px}
+#app{max-width:720px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+header.top{position:sticky;top:0;z-index:4;display:flex;flex-direction:column;gap:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 18px 8px;background:var(--bg)}
+header.top .brand{font-size:13px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between;gap:10px}
+#banner{margin:0 16px 6px;display:none;padding:12px 14px;border-radius:12px;background:var(--soft);font-size:14px}
+#banner.show{display:block}
+main{flex:1;padding:6px 16px calc(100px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:18px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0);z-index:5}
+nav.tabs div{display:flex;width:100%;max-width:720px}
+nav.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px 6px;color:#8e8e93;font:500 10px var(--body);letter-spacing:.01em}
+nav.tabs a svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs a[aria-current="page"]{color:var(--accent)}
+nav.tabs a[aria-current="page"] svg{stroke-width:2.1}
+.card{background:var(--surface);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.card>h3:first-child{margin:-2px 0 -2px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:560px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile{background:var(--surface);border-radius:14px;padding:12px 14px;font-size:13px;color:var(--muted)}
+.tile b{display:block;font:700 26px var(--display);color:var(--ink);letter-spacing:-.01em;margin-bottom:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.list{display:flex;flex-direction:column;gap:0;background:var(--surface);border-radius:14px;overflow:hidden}
+.list>*:not(:last-child){border-bottom:.5px solid var(--line)}
+.list>.card{border-radius:0}
+.spot{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:start;text-align:left;width:100%;background:var(--surface);border:0;padding:12px 16px;cursor:pointer;transition:background .15s}
+.spot:active{background:var(--fill)}
+@media(hover:hover){.spot:hover{background:var(--fill)}}
+.spot .rk{font:600 15px var(--display);color:var(--muted);padding-top:1px}
+.spot .nm{font-weight:600;overflow-wrap:anywhere;display:block}
+.spot .rt{text-align:right;white-space:nowrap}
+.spot .rt b{font:600 17px var(--display)}
+.pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.pill{font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--muted);white-space:nowrap;border:0}
+.pill.s-interested,.pill.s-deciding,.pill.s-yes,.pill.s-placed{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
+.pill.s-contacted{color:var(--info);background:color-mix(in srgb,var(--info) 14%,transparent)}
+.pill.s-not_now,.pill.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.pill.s-no,.pill.s-ruled_out,.pill.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 13%,transparent)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border-radius:12px;border:0;background:var(--soft);color:var(--accent);font-weight:600;font-size:15px;cursor:pointer;min-height:44px;transition:opacity .15s,transform .1s}
+.btn:active{opacity:.6}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.btn[disabled]{opacity:.4;cursor:default}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:400;color:var(--muted);flex:1;min-width:130px}
+input[type=text],input[type=number],input[type=date],input[type=time],input[type=tel],input[type=email],input[type=search],select,textarea{width:100%;padding:10px 12px;border:0;border-radius:10px;background:var(--fill);min-height:44px;font-size:16px;font-weight:400;color:var(--ink);-webkit-appearance:none;appearance:none}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+input[type=search]{padding-left:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='5.2' fill='none' stroke='%238e8e93' stroke-width='1.8'/%3E%3Cpath d='M11 11l3.5 3.5' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:11px center}
+input[type=checkbox]{accent-color:var(--accent)}
+textarea{min-height:80px;resize:vertical}
+.est{display:grid;grid-template-columns:auto repeat(3,1fr);gap:6px 12px;align-items:baseline}
+.est .h{font-size:12px;font-weight:500;color:var(--muted);text-align:right}
+.est .v{text-align:right;font-variant-numeric:tabular-nums}
+.est .v.mid{font-weight:700}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px;border-bottom:.5px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th{font-size:12px;font-weight:500;color:var(--muted)}
+#sheet{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;display:none;-webkit-overflow-scrolling:touch}
+#sheet.open{display:block;animation:up .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+#sheet .in{max-width:720px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 60px;display:flex;flex-direction:column;gap:16px}
+#sheet .in>.row:first-child{position:sticky;top:0;z-index:2;background:var(--bg);margin:0 -16px;padding:8px 16px}
+#sheet .in>.row:first-child .btn:first-child{background:none;padding-left:0;font-weight:400;font-size:17px}
+#sheet .in>.row:first-child .btn:first-child::before{content:"";width:11px;height:11px;border-left:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(45deg);margin-right:2px;border-radius:1px}
+.note{border-left:3px solid var(--fill);padding:2px 0 2px 12px}
+.bar{height:8px;border-radius:999px;background:var(--fill);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.prose{max-width:65ch}.prose p,.prose ul,.prose ol{margin:0 0 10px}.prose ul,.prose ol{padding-left:20px}.prose li{margin-bottom:6px}
+details.card>summary{cursor:pointer;font:600 17px var(--display);list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .2s;flex:none;margin-left:10px}
+details.card[open]>summary::after{transform:rotate(45deg)}
+.checks{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center}
+.checks select{min-height:36px;padding:4px 30px 4px 10px;width:auto}
+.hide{display:none!important}
+/* --- second pass --- */
+section{display:flex;flex-direction:column;gap:8px}
+section>h3,main>h3{padding-left:16px}
+.foot{margin:-8px 16px 0;font-size:13px;color:var(--muted)}
+.spot{grid-template-columns:24px 1fr auto 8px;align-items:center;padding:12px 14px 12px 16px}
+.spot .rk{font:600 13px var(--display);color:var(--muted);align-self:start;padding-top:3px}
+.spot .nm{font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
+.spot .rt{display:flex;flex-direction:column;align-items:flex-end;line-height:1.3}
+.spot .rt b{font:600 17px var(--display)}
+.chev{width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);opacity:.45}
+.meta{display:block;font-size:14px;color:var(--muted);margin-top:2px}
+.meta span+span::before{content:" · "}
+.st{font-weight:500;color:var(--muted);white-space:nowrap}
+.st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px}
+.st.s-interested,.st.s-deciding,.st.s-yes,.st.s-placed{color:var(--good)}
+.st.s-contacted{color:var(--info)}
+.st.s-not_now{color:var(--warn)}
+.st.s-no,.st.s-ruled_out{color:var(--bad)}
+.hero{flex-direction:row;align-items:center;gap:16px;padding:18px}
+.hero .grow,.hero2 .grow{display:flex;flex-direction:column;gap:1px}
+.big{font:700 34px/1.1 var(--display);letter-spacing:-.02em}
+.ring{position:relative;width:76px;height:76px;flex:none}
+.ring svg{width:100%;height:100%}
+.ring circle{fill:none;stroke-width:8;stroke-linecap:round}
+.ring .tr{stroke:var(--fill)}.ring .pr{stroke:var(--accent)}
+.ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 15px var(--display)}
+.tiles.three{grid-template-columns:repeat(3,1fr)}
+.tiles.three .tile{padding:12px;line-height:1.25}
+.tile.alert b{color:var(--bad)}
+.btn.wide{width:100%;min-height:50px;font-size:17px;border-radius:14px}
+.searchrow{display:flex;gap:10px;align-items:center}
+.searchrow input{flex:1;background-color:var(--fill)}
+.btn.round{width:44px;height:44px;min-height:44px;padding:0 0 3px;border-radius:50%;font-size:28px;font-weight:300;flex:none;line-height:1}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:-8px -16px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:0;border-radius:999px;padding:8px 14px;min-height:36px;background:var(--surface);color:var(--ink);font-size:15px;font-weight:500;cursor:pointer}
+.chip.on{background:var(--ink);color:var(--bg)}
+.toolbar{display:flex;gap:8px;align-items:center;margin-top:-6px}
+select.mini{width:auto;min-height:34px;padding:5px 28px 5px 12px;border-radius:999px;font-size:14px;font-weight:500;background-color:var(--surface);background-position:right 10px center;max-width:36%}
+.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;flex:none}
+.seg button{border:0;background:none;padding:5px 14px;min-height:30px;border-radius:7px;font-size:14px;font-weight:500;cursor:pointer}
+.seg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:600}
+@media (prefers-color-scheme:dark){.seg button.on{background:#636366}}
+.mapwrap{border-radius:14px;overflow:hidden;background:var(--surface)}
+#lmap{height:min(62vh,560px);min-height:380px;width:100%;background:var(--fill);font:inherit;z-index:0}
+.pin{display:flex;align-items:center;justify-content:center;border-radius:50%;color:#fff;font:700 12px var(--display);border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);background:#007aff;cursor:pointer}
+.pin.placed{background:#248a3d}.pin.closed{background:#8e8e93;opacity:.75}
+.pin.home{width:16px;height:16px;background:#000;border-radius:4px}
+.leaflet-container a{color:#007aff}
+.head{display:flex;flex-direction:column;gap:6px;margin-top:-6px}
+.head h2{font-size:28px;font-weight:700;letter-spacing:-.01em;line-height:1.12}
+.head .st{font-size:14px}
+.quick{display:flex;gap:10px}
+.qa{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:62px;padding:8px 4px;border:0;border-radius:14px;background:var(--surface);color:var(--accent);font-size:13px;font-weight:500;cursor:pointer;text-align:center}
+.qa svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.qa.on{background:var(--accent);color:#fff}
+.qa:active{opacity:.6}
+.hero2{flex-direction:row;align-items:center;gap:14px;padding:18px}
+.yes{display:flex;flex-direction:column;align-items:flex-end;text-align:right;flex:none;max-width:90px;line-height:1.2}
+.yes b{font:700 26px var(--display)}
+.toolbar select.mini{flex:1 1 0;min-width:0;max-width:none;text-overflow:ellipsis}
+.toolbar .grow{display:none}
+.meta span{white-space:nowrap}
+.meta{line-height:1.35}
+.leaflet-container .leaflet-control-attribution{font-size:10px;background:rgba(255,255,255,.8);color:#333}
+html,body{overflow-x:hidden}
+#app{overflow-x:clip}
+.meta span{display:inline-block}
+.meta span+span::before{white-space:pre}
+label.f{justify-content:flex-end}
+.tile b{font-size:24px;line-height:1.15}
+.meta span+span::before{content:none}
+.meta span:not(:last-child)::after{content:" · ";white-space:pre;color:var(--muted);font-weight:400}
+.row:has(>label.f){align-items:flex-end}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand"><span>LJ Card Vending</span><span id="sync">Loading…</span></div>
+    <h1 id="ttl">Today</h1>
+  </header>
+  <div id="banner" role="status"></div>
+  <main id="view"><div class="card"><span class="muted">Loading your spots…</span></div></main>
+
+  <!-- Reference content shown in the Tools tab. Your private playbook lives in your data file, not here. -->
+  
+
+  <template id="tpl-official">
+    <details class="card">
+      <summary>Official Pokémon machines near you</summary>
+      <div class="prose">
+        <p class="small muted">From packsnearme.com, a fan site that says its list comes from the official locator. Read Dec 18, 2026. All are inside Kroger stores. These sell at retail price, so a host across the street from one is a weaker spot for English packs.</p>
+        <ul class="small">
+          <li><b>Tucker:</b> 3959 Lavista Rd; 4357 Lawrenceville Hwy</li>
+          <li><b>Atlanta (near you):</b> 3559 Chamblee Tucker Rd; 2205 Lavista Rd NE</li>
+          <li><b>Lilburn:</b> 4155 Lawrenceville Hwy NW</li>
+          <li><b>Stone Mountain:</b> 1232 S Hairston Rd</li>
+          <li><b>Decatur:</b> 2875 N Decatur Rd; 2385 Wesley Chapel Rd; 4919 Flat Shoals Pkwy</li>
+          <li><b>Duluth:</b> 3455 Peachtree Industrial Blvd; 6555 Sugarloaf Pkwy</li>
+          <li><b>Dunwoody:</b> 4498 Chamblee Dunwoody Rd</li>
+          <li><b>Brookhaven:</b> 3871 Peachtree Rd NE</li>
+          <li><b>Lawrenceville:</b> 1475 Buford Dr; 2100 Riverside Pkwy</li>
+          <li><b>Snellville:</b> 1670 Scenic Hwy N; 3035 Scenic Hwy S</li>
+          <li><b>None listed:</b> Norcross, Doraville, Chamblee, Peachtree Corners, Clarkston</li>
+        </ul>
+        <p class="small"><a href="https://packsnearme.com/where-to-buy/georgia">Source: packsnearme.com Georgia list</a></p>
+      </div>
+    </details>
+  </template>
+
+  <template id="tpl-how">
+    <details class="card">
+      <summary>How the numbers work</summary>
+      <div class="prose small">
+        <p><b>Packs per day</b> = people through the door per day × the share who buy × a fit factor for the type of place. People per day comes from your own 5-minute count when you have one. With no count, the app guesses from Google review count, which is a weak signal: City Farmers Market Duluth had your highest count and one of the lowest review counts.</p>
+        <p><b>Share who buy</b> has three cases. Cautious is 0.20% (1 buyer in 500 people), set so a busy market lands near the published average of about 5 sales a day for a card machine. Most of those machines are small boxes selling $15 to $25 packs. Strong is 0.80% (1 in 125), in line with the estimates from your earlier planning. Middle is 0.40% and is what the ranking uses. Your $8 price, big lit machine and front-of-store spots are the reasons to expect the upper half. None of the three is proven. As you log sales, the app replaces them with your real rate and narrows the range.</p>
+        <p><b>Chance of a yes</b> starts from cautious guesses by who decides (owner 25%, local chain office 15%, mall leasing 10%, corporate 5%), moves with every yes and no you record, and shifts with the stage of the conversation.</p>
+        <p><b>Rank</b> = chance of a yes × middle-case monthly profit, with a bonus when one decision opens more stores.</p>
+        <p><b>Drive times</b> are straight-line distance from central Tucker with a road factor at 28 mph. They are not live traffic.</p>
+        <p><b>Google ratings and review counts</b> are from Google Maps on the date shown on each spot.</p>
+      </div>
+    </details>
+  </template>
+</div>
+<div id="sheet" role="dialog" aria-modal="true" aria-label="Spot details"><div class="in" id="sheet-in"></div></div>
+<nav class="tabs" aria-label="Sections"><div>
+  <a href="#today" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Today</a>
+  <a href="#spots" data-tab="spots"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>Spots</a>
+  <a href="#route" data-tab="route"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"/></svg>Route</a>
+  <a href="#sales" data-tab="sales"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>Sales</a>
+  <a href="#plan" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>Plan</a>
+  <a href="#tools" data-tab="tools"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Tools</a>
+</div></nav>
+<script src="leaflet.js"></script>
+<script src="store.js"></script>
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
