@@ -65,8 +65,34 @@
     restore: function (text) {
       var o = JSON.parse(text), d = o && o.data;
       if (!d || typeof d.spots !== "object") throw new Error("That file is not an LJ Card Vending backup.");
-      data = { spots: d.spots || {}, sales: d.sales || {}, config: d.config || {}, pages: d.pages || {} }; persist();
+      data = { spots: d.spots || {}, sales: d.sales || {}, config: d.config || {}, pages: d.pages || {}, applied: (d.applied || []).concat(o.saved && !d.applied ? [o.saved] : []) }; persist();
       return Object.keys(data.spots).length;
+    },
+    /* Add a newer data file without losing what is on this phone: new spots are added,
+       empty fields are filled in, new notes are appended, text pages are replaced, and nothing
+       already written is overwritten except the listed corrections, which apply only to untouched values. */
+    merge: function (text) {
+      var o = JSON.parse(text), d = o && o.data, added = 0, filled = 0;
+      if (!d || typeof d.spots !== "object") throw new Error("That file is not an LJ Card Vending data file.");
+      if (o.saved && (data.applied || []).indexOf(o.saved) >= 0) throw new Error("This update is already on this phone.");
+      function empty(v) { return v === undefined || v === null || v === ""; }
+      function fill(cur, inc) { Object.keys(inc).forEach(function (k) { if (empty(cur[k])) { if (!empty(inc[k])) { cur[k] = inc[k]; filled++; } } else if (cur[k] && inc[k] && typeof cur[k] === "object" && typeof inc[k] === "object" && !Array.isArray(cur[k]) && !Array.isArray(inc[k])) fill(cur[k], inc[k]); }); }
+      function addNew(cur, inc, key) { if (!Array.isArray(inc)) return cur; cur = Array.isArray(cur) ? cur : []; inc.forEach(function (n) { var k = key(n); if (!cur.some(function (c) { return key(c) === k; })) { cur.push(n); filled++; } }); return cur; }
+      Object.keys(d.spots).forEach(function (id) {
+        var cur = data.spots[id], inc = d.spots[id];
+        if (!cur) { data.spots[id] = inc; added++; return; }
+        fill(cur, inc);
+        cur.notes = addNew(cur.notes, inc.notes, function (n) { return (n.d || "") + "|" + (n.t || ""); });
+        cur.sources = addNew(cur.sources, inc.sources, function (n) { return n.u || ""; });
+      });
+      /* Corrections: applied only where this phone still holds the old value. */
+      if (d.changes) Object.keys(d.changes).forEach(function (id) { var cur = data.spots[id]; if (!cur) return; Object.keys(d.changes[id]).forEach(function (k) { var c = d.changes[id][k]; if (c && cur[k] === c.from) { cur[k] = c.to; filled++; } }); });
+      if (!data.config) data.config = {};
+      if (d.config) fill(data.config, d.config);
+      if (d.pages) { if (!data.pages) data.pages = {}; Object.keys(d.pages).forEach(function (k) { data.pages[k] = d.pages[k]; }); }
+      if (o.saved) data.applied = (data.applied || []).concat([o.saved]).slice(-20);
+      persist();
+      return { added: added, filled: filled };
     },
     page: function (name) { return (data.pages && data.pages[name]) || ""; },
     reset: function () { localStorage.removeItem(KEY); location.reload(); }

@@ -84,6 +84,7 @@
   /* Best available traffic number for a spot. Your own counts win. A count taken in rain or a
      storm is not scaled up; the review guess is used instead only if it is higher. */
   function traffic(spot) {
+    if (spot.perDay > 0) return { per5: spot.perDay / 12 / (spot.hrs || 12), basis: "day", perDay: +spot.perDay };
     var counts = (spot.counts || []).filter(function (c) { return c && c.n > 0 && c.min >= 2; });
     var prior = spot.reviews != null ? reviewPrior(spot.cat, spot.reviews) : null;
     if (counts.length) {
@@ -98,6 +99,7 @@
   }
 
   function dailyEntries(spot, S) {
+    if (spot.perDay > 0) return +spot.perDay;
     var t = traffic(spot); if (t.per5 == null) return null;
     var c = S.cat[spot.cat] || S.cat.other;
     return t.per5 * 12 * (spot.hrs || 12) * S.peakToAvg * c.week;
@@ -140,7 +142,7 @@
       var e = dailyEntries(spot, S); if (e == null) return { basis: "none", conf: "none", traffic: t };
       var c = S.cat[spot.cat] || S.cat.other, f = cal ? cal.factor : S.rangeFactor, cap = cal ? cal.capture : S.capture;
       likely = e * cap * c.fit;
-      var wide = t.basis === "count" && !t.weather ? 1 : 1.4;
+      var wide = t.basis === "count" && !t.weather ? 1 : t.basis === "day" ? 2 : 1.4;
       low = likely / (f * wide); high = likely * f * (t.basis === "count" ? 1 : 1.15);
       basis = t.basis; conf = t.basis === "count" ? (t.weather ? "low" : "medium") : "low";
     }
@@ -180,8 +182,11 @@
 
   /* Visit order: nearest neighbour then 2-opt, starting and ending at home. Straight-line
      distance with a road factor, not live traffic. */
+  function visitMin(p) { var x = /^(\d{1,2}):(\d{2})$/.exec((p && p.visitAt) || ""); return x ? (+x[1]) * 60 + (+x[2]) : null; }
   function route(stops, S, startMin) {
-    var pts = stops.filter(hasGeo), home = S.home, order = [], left = pts.slice(), cur = home;
+    var pts = stops.filter(hasGeo), home = S.home;
+    var fixed = pts.filter(function (p) { return visitMin(p) != null; }).sort(function (a, b) { return visitMin(a) - visitMin(b); });
+    var left = pts.filter(function (p) { return visitMin(p) == null; }), order = fixed.slice(), k = fixed.length, cur = k ? fixed[k - 1] : home;
     while (left.length) {
       var bi = 0, bd = Infinity;
       left.forEach(function (p, i) { var d = hav(cur, p); if (d < bd) { bd = d; bi = i; } });
@@ -191,20 +196,20 @@
     var improved = true, guard = 0;
     while (improved && guard++ < 50) {
       improved = false;
-      for (var i = 0; i < order.length - 1; i++) for (var j = i + 1; j < order.length; j++) {
+      for (var i = k; i < order.length - 1; i++) for (var j = i + 1; j < order.length; j++) {
         var cand = order.slice(0, i).concat(order.slice(i, j + 1).reverse(), order.slice(j + 1));
         if (len(cand) + 1e-9 < len(order)) { order = cand; improved = true; }
       }
     }
     var t = startMin || 0, c = home, legs = [], drive = 0;
     order.forEach(function (p) {
-      var m = driveMin(c, p, S); t += m; drive += m;
-      legs.push({ spot: p, driveMin: m, arrive: t }); t += S.stopMin; c = p;
+      var mn = driveMin(c, p, S), v = visitMin(p), wait = 0; t += mn; drive += mn;
+      if (startMin && v != null && t < v) { wait = v - t; t = v; }
+      legs.push({ spot: p, driveMin: mn, arrive: t, wait: wait, fixed: v != null, late: !!(startMin && v != null && t > v + 5) }); t += S.stopMin; c = p;
     });
     var back = order.length ? driveMin(c, home, S) : 0;
-    return { legs: legs, backMin: back, driveMin: drive + back, totalMin: (t - (startMin || 0)) + back, miles: len(order) * S.roadFactor };
+    return { legs: legs, backMin: back, driveMin: drive + back, totalMin: (t - (startMin || 0)) + back, miles: len(order) * S.roadFactor, leaveBy: k ? visitMin(fixed[0]) - driveMin(home, fixed[0], S) : null };
   }
-
   function mapsLinks(legs, S) {
     var out = [], chunk = 9;
     function pt(p) { return p.lat.toFixed(6) + "," + p.lng.toFixed(6); }

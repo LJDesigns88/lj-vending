@@ -182,6 +182,36 @@ label.f{justify-content:flex-end}
 .meta span+span::before{content:none}
 .meta span:not(:last-child)::after{content:" · ";white-space:pre;color:var(--muted);font-weight:400}
 .row:has(>label.f){align-items:flex-end}
+/* --- third pass: do-next list, help, subtitles --- */
+.sub{margin:2px 0 0;font-size:15px;color:var(--muted)}
+.todo{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;background:var(--surface)}
+.tick{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--accent);background:none;cursor:pointer;margin-top:1px;padding:0;position:relative}
+.tick::after{content:"";position:absolute;inset:-9px}
+.tick:active{background:var(--accent)}
+.tx{display:flex;flex-direction:column;gap:2px;text-align:left;background:none;border:0;padding:0;cursor:pointer;width:100%}
+.tx b{font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
+.todo .pills{margin-top:8px;gap:6px}
+.pill.act{background:var(--soft);color:var(--accent);font-weight:600;padding:5px 12px;font-size:13px}
+.pill.move{background:var(--accent);color:#fff}
+.todo .pill{padding:5px 10px;font-size:13px}
+.help ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.help{border:1.5px solid var(--soft)}
+.card.next.ask{box-shadow:0 0 0 2px var(--accent)}
+.outs{display:flex;flex-wrap:wrap;gap:8px}
+.outs .chip{background:var(--fill);font-size:14px;padding:8px 12px}
+.spot .rt b small{font-size:12px;font-weight:500;color:var(--muted)}
+button.card.plan{flex-direction:row;align-items:center;text-align:left;border:0;cursor:pointer;width:100%;font:inherit;color:inherit}
+button.card.plan .grow{display:flex;flex-direction:column;gap:2px}
+button.card.plan b{font-size:17px}
+textarea.one{min-height:0;height:auto;resize:none}
+
+.daily{gap:10px}
+.dc{display:flex;align-items:center;gap:10px;font-size:16px}
+.dc .dot{width:20px;height:20px;border-radius:50%;border:2px solid var(--muted);opacity:.55;flex:none;box-sizing:border-box}
+.dc.ok .dot{background:var(--good);border-color:var(--good);opacity:1}
+.dc.ok{color:var(--muted)}
+.card.idle{box-shadow:inset 0 0 0 2px var(--warn)}
+button.pill{font-family:inherit;cursor:pointer}
 </style>
 </head>
 <body>
@@ -189,6 +219,7 @@ label.f{justify-content:flex-end}
   <header class="top">
     <div class="brand"><span>LJ Card Vending</span><span id="sync">Loading…</span></div>
     <h1 id="ttl">Today</h1>
+    <p id="sub" class="sub"></p>
   </header>
   <div id="banner" role="status"></div>
   <main id="view"><div class="card"><span class="muted">Loading your spots…</span></div></main>
@@ -227,7 +258,7 @@ label.f{justify-content:flex-end}
         <p><b>Share who buy</b> has three cases. Cautious is 0.20% (1 buyer in 500 people), set so a busy market lands near the published average of about 5 sales a day for a card machine. Most of those machines are small boxes selling $15 to $25 packs. Strong is 0.80% (1 in 125), in line with the estimates from your earlier planning. Middle is 0.40% and is what the ranking uses. Your $8 price, big lit machine and front-of-store spots are the reasons to expect the upper half. None of the three is proven. As you log sales, the app replaces them with your real rate and narrows the range.</p>
         <p><b>Chance of a yes</b> starts from cautious guesses by who decides (owner 25%, local chain office 15%, mall leasing 10%, corporate 5%), moves with every yes and no you record, and shifts with the stage of the conversation.</p>
         <p><b>Rank</b> = chance of a yes × middle-case monthly profit, with a bonus when one decision opens more stores.</p>
-        <p><b>Drive times</b> are straight-line distance from central Tucker with a road factor at 28 mph. They are not live traffic.</p>
+        <p><b>Drive times</b> are straight-line distance from your start point (set in Tools) with a road factor at 28 mph. They are not live traffic.</p>
         <p><b>Google ratings and review counts</b> are from Google Maps on the date shown on each spot.</p>
       </div>
     </details>

@@ -18,6 +18,11 @@ This site holds no spots, contacts or notes. Each phone loads those from a priva
 
 Do not upload the data file to GitHub. Anyone can read a public repository.
 
+## Updating
+
+- **The app:** upload the new files to the same repository with Add file > Upload files. Files with the same name are replaced. Reload the app after a minute or two.
+- **Your data:** in the app, go to Tools > Add an update file and choose the newer data file. It adds new spots, next steps and research, and keeps the notes already on the phone.
+
 ## Moving data between phones
 
 Tools > Back up saves a file. Send it to the other phone and use Restore there. Restore replaces what is on that phone.
