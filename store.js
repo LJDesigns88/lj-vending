@@ -89,6 +89,8 @@
       if (d.changes) Object.keys(d.changes).forEach(function (id) { var cur = data.spots[id]; if (!cur) return; Object.keys(d.changes[id]).forEach(function (k) { var c = d.changes[id][k]; if (c && cur[k] === c.from) { cur[k] = c.to; filled++; } }); });
       if (!data.config) data.config = {};
       if (d.config) fill(data.config, d.config);
+      /* Settings an update is meant to replace, such as the next planned route. */
+      if (d.configSet && typeof d.configSet === "object") { if (!data.config.main) data.config.main = {}; Object.keys(d.configSet).forEach(function (k) { data.config.main[k] = d.configSet[k]; filled++; }); }
       if (d.pages) { if (!data.pages) data.pages = {}; Object.keys(d.pages).forEach(function (k) { data.pages[k] = d.pages[k]; }); }
       if (o.saved) data.applied = (data.applied || []).concat([o.saved]).slice(-20);
       persist();

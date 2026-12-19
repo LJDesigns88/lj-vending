@@ -212,6 +212,61 @@ textarea.one{min-height:0;height:auto;resize:none}
 .dc.ok{color:var(--muted)}
 .card.idle{box-shadow:inset 0 0 0 2px var(--warn)}
 button.pill{font-family:inherit;cursor:pointer}
+
+.gstrip{display:flex;flex-direction:column;gap:7px;width:100%;text-align:left;border:0;background:var(--surface);border-radius:16px;padding:13px 16px;font:inherit;color:var(--ink);cursor:pointer}
+.gs-top{font-size:15px;color:var(--muted)}
+.gs-top b{font:700 22px var(--display);color:var(--ink);letter-spacing:-.01em}
+.gbar{height:6px;border-radius:3px;background:var(--fill);overflow:hidden;display:block}
+.gbar i{display:block;height:100%;background:var(--good);border-radius:3px;min-width:6px}
+.gs-sub{font-size:13px;color:var(--muted)}
+.nowc{background:var(--accent);color:#fff;border-radius:22px;padding:20px 18px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 28px color-mix(in srgb,var(--accent) 30%,transparent)}
+.now-l{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.85}
+.now-t{font:700 27px/1.14 var(--display);letter-spacing:-.015em;text-align:left;background:none;border:0;color:inherit;padding:0;cursor:pointer;text-wrap:balance}
+.now-s{font-size:15px;opacity:.92;line-height:1.3}
+.now-b{display:flex;gap:10px;margin-top:6px;flex-wrap:wrap}
+.nb{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:10px 14px;border-radius:14px;border:0;font:600 17px var(--body);background:rgba(255,255,255,.22);color:#fff;text-decoration:none;cursor:pointer;white-space:nowrap}
+.nb.main{background:#fff;color:#0060df}
+.nb:active{opacity:.7}
+.now-x{display:flex;gap:20px;font-size:15px;flex-wrap:wrap;margin-top:2px}
+.now-x a,.now-x button{color:#fff;opacity:.95;background:none;border:0;padding:6px 0;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.foldh{display:flex;align-items:center;gap:10px;width:100%;background:var(--surface);border:0;border-radius:14px;padding:14px 16px;font:600 17px var(--display);color:var(--ink);cursor:pointer;text-align:left}
+.foldh .cnt{font-weight:500;color:var(--muted);font-size:15px}
+.fold.on .foldh{margin-bottom:10px}
+.fold.on .foldh .chev{transform:rotate(90deg)}
+.fold .foldh .chev{transition:transform .2s}
+
+.vhead{display:flex;align-items:center;gap:10px}
+.vdots{display:flex;gap:6px}
+.vdots i{flex:1;height:6px;border-radius:3px;background:var(--fill)}
+.vdots i.cur{background:var(--accent)}
+.vdots i.d{background:var(--muted)}
+.vdots i.d.yes,.vdots i.d.interested{background:var(--good)}
+.vdots i.d.no{background:var(--bad)}
+.vdots i.d.later{background:var(--warn)}
+.vcard h2,.card h2{margin:0;font:700 26px/1.15 var(--display);letter-spacing:-.015em;text-wrap:balance}
+.say{font:600 20px/1.3 var(--display);margin:0;text-wrap:pretty}
+.vouts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.vo{min-height:64px;border:0;border-radius:16px;font:600 17px var(--body);cursor:pointer;padding:10px;background:var(--fill);color:var(--ink)}
+.vo:active{opacity:.7}
+.vo.v-yes{background:var(--good);color:#fff}
+.vo.v-interested{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.vo.v-talked{background:var(--soft);color:var(--accent)}
+.vo.v-later{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.vo.v-no{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
+.vo[disabled]{opacity:.4}
+
+/* v4 look */
+.card,.list,.tile,.gstrip,.foldh{border-radius:18px}
+.list{overflow:hidden}
+section>h3,#view>h3{font:700 20px/1.2 var(--display);text-transform:none;letter-spacing:-.01em;color:var(--ink);padding-left:4px;margin-top:6px}
+.card>h3{font:600 15px/1.2 var(--display);text-transform:none;letter-spacing:0;color:var(--muted);padding-left:0}
+.card.plan{box-shadow:none}
+.btn{border-radius:14px}
+.spot .nm{letter-spacing:-.01em}
+
+.pill.wrap{white-space:normal;border-radius:12px;line-height:1.3}
+.spot .rk{width:26px;height:26px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-weight:600;font-size:13px;color:var(--ink);margin-top:1px}
+.spot .rk:empty{background:none}
 </style>
 </head>
 <body>

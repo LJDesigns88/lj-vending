@@ -3,9 +3,10 @@
   "use strict";
   var M = window.LJModel, $ = function (id) { return document.getElementById(id); };
   var D = { spots: {}, sales: [], machines: [], cfg: {}, loaded: false, db: null, canWrite: true, sample: null, downloads: null };
-  var UI = { tab: "today", filter: "open", cat: "", sort: "rank", q: "", view: "list", open: null, routeSel: null, routeDate: "", routeStart: "09:00", routeHours: 5, sim: {}, found: [], finding: false, imp: null, counter: null };
+  var UI = { tab: "today", filter: "open", cat: "", sort: "rank", q: "", view: "list", open: null, routeSel: null, routeDate: "", routeStart: "09:00", routeHours: 5, sim: {}, found: [], finding: false, imp: null, counter: null, fold: {} };
   var R = null, chains = {}, me = "";
   try { me = localStorage.getItem("lj-name") || ""; } catch (e) {}
+  try { var vv = JSON.parse(localStorage.getItem("lj-visit") || "null"); if (vv && Array.isArray(vv.ids) && vv.day === new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10)) UI.visit = vv; } catch (e) {}
 
   /* ---------- helpers ---------- */
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -121,6 +122,7 @@
   function render(fromData) {
     var v = $("view");
     if (!(fromData && focusedIn(v))) v.innerHTML = ({ today: vToday, spots: vSpots, route: vRoute, sales: vSales, plan: vPlan, tools: vTools }[UI.tab])();
+    var tt = $("ttl"), sb = $("sub"); if (UI.tab === "route" && tt && sb) { tt.textContent = UI.visit ? "Visits" : "Route"; sb.textContent = UI.visit ? "One stop at a time." : (SUBS.route || ""); }
     var sh = $("sheet");
     if (UI.open && D.spots[UI.open]) { if (!(fromData && (focusedIn(sh) || UI.counter))) { $("sheet-in").innerHTML = vSheet(D.spots[UI.open]); } sh.className = "open"; }
     else { sh.className = ""; UI.open = null; }
@@ -176,7 +178,7 @@
     if (done && !log[t]) { log[t] = 1; try { localStorage.setItem("lj-daily", JSON.stringify(log)); } catch (x) {} }
     var streak = 0, d = 0;
     while (d < 400) { var day = plusDays(-d), sun = new Date(day + "T12:00:00").getDay() === 0; if (log[day]) streak++; else if (!(d === 0 || sun)) break; d++; }
-    return '<section><h3>Daily check' + (streak ? " · " + streak + " day streak" : "") + '</h3><div class="card daily">' + items.map(function (x) { return '<div class="dc' + (x[0] ? " ok" : "") + '"><span class="dot" aria-hidden="true"></span><span>' + esc(x[1]) + "</span></div>"; }).join("") + (quiet ? '<span class="small muted">' + quiet + " quiet lead" + (quiet === 1 ? " is" : "s are") + " in Do next as a check-in.</span>" : "") + '<span class="small muted">A contact is any spot where you saved a note or tapped what happened today. Sundays do not break the streak.</span><div class="row"><button class="btn" data-act="copy-report">Copy today\'s report for Claude</button><a class="btn" href="#spots" data-act="call-list">Open the call list</a></div><span class="small muted" id="rep-msg"></span><textarea id="rep-box" class="hide" readonly rows="8" aria-label="Report text"></textarea></div></section>';
+    return '<section><h3>Daily check' + (streak ? " · " + streak + " day streak" : "") + '</h3><div class="card daily">' + items.map(function (x) { return '<div class="dc' + (x[0] ? " ok" : "") + '"><span class="dot" aria-hidden="true"></span><span>' + esc(x[1]) + "</span></div>"; }).join("") + (quiet ? '<span class="small muted">' + quiet + " quiet lead" + (quiet === 1 ? " is" : "s are") + " in Do next as a check-in.</span>" : "") + '<span class="small muted">A contact is a spot where you saved a note or tapped what happened today.</span><div class="row"><button class="btn" data-act="copy-report">Copy today\'s report for Claude</button><a class="btn" href="#spots" data-act="call-list">Open the call list</a></div><span class="small muted" id="rep-msg"></span><textarea id="rep-box" class="hide" readonly rows="8" aria-label="Report text"></textarea></div></section>';
   }
   function goalCard(placed, l30, openN, dueNow) {
     var g = goalCfg(), ppk = profitPack(), prof = profit30(l30, placed), p = Math.max(0, Math.min(1, prof / g.profit)), C = 2 * Math.PI * 34;
@@ -211,24 +213,51 @@
     return '<div class="todo"><div class="grow"><button class="tx" data-act="open" data-id="' + esc(s.id) + '"><b>' + esc(s.name) + '</b><span class="small muted">' + esc(M.DECISIONS[s.decision] || "") + " · " + esc(catLabel(s.cat)) + (r.drive != null ? " · " + Math.round(r.drive) + " min away" : "") + '</span></button><div class="pills"><a class="pill act" href="tel:' + esc(ph) + '">Call ' + esc(s.phone) + "</a>" + [["talked", "Talked"], ["interested", "Interested"], ["later", "Not now"], ["no", "No"]].map(function (o) { return '<button class="pill act" data-act="outcome" data-stay="1" data-v="' + o[0] + '" data-id="' + esc(s.id) + '">' + o[1] + "</button>"; }).join("") + "</div></div></div>";
   }
 
+  function fold(key, title, count, body) {
+    var on = UI.fold[key];
+    return '<section class="fold' + (on ? " on" : "") + '" id="fold-' + key + '"><button class="foldh" data-act="fold" data-v="' + key + '" aria-expanded="' + (on ? "true" : "false") + '"><span class="grow">' + esc(title) + "</span>" + (count != null ? '<span class="cnt num">' + count + "</span>" : "") + '<span class="chev" aria-hidden="true"></span></button>' + (on ? body : "") + "</section>";
+  }
+  function mailHref(s) { var q = []; if (s.draftSubj) q.push("subject=" + encodeURIComponent(s.draftSubj)); if (s.draft) q.push("body=" + encodeURIComponent(s.draft)); return "mailto:" + encodeURIComponent(s.email || "").replace(/%40/g, "@") + (q.length ? "?" + q.join("&") : ""); }
+  /* Buttons for the big card: the first one is the main action for that step. */
+  function heroBtns(a) {
+    var s = a.r.spot, ph = phoneOf(s), store = String(s.phone || "").replace(/[^0-9+]/g, ""), tx = a.text, L = [], call = false;
+    if (ph && /\btext\b/i.test(tx)) L.push(["Send the text", smsHref(s)]);
+    if (s.email && /\be-?mail\b/i.test(tx)) L.push(["Write the email", mailHref(s)]);
+    var toStore = store && (!ph || /\b(station|store|office|headquarters|corporate)\b/i.test(tx));
+    if (/\bcall\b/i.test(tx) && (ph || store)) { L.push([toStore ? "Call the store" : "Call now", "tel:" + (toStore ? store : ph)]); call = true; }
+    if (httpsOnly(s.maps)) L.push(["Directions", s.maps]);
+    if (!call && ph) L.push(["Call contact", "tel:" + ph]); else if (!call && store) L.push(["Call store", "tel:" + store]);
+    return L;
+  }
+  function heroCard(a, dueToday) {
+    var s = a.r.spot, B = heroBtns(a), sub = esc(s.name) + (s.contact ? " · " + esc(String(s.contact).split(/[.(]/)[0].slice(0, 60)) : "") + (vAt(s) ? " · be there at " + vAt(s) : "");
+    return '<section class="now"><div class="nowc"><span class="now-l">' + (dueToday ? "Do this now" : "Next up") + " · " + esc(dueLabel(a.due)) + '</span><button class="now-t" data-act="open" data-id="' + esc(s.id) + '">' + esc(a.text) + '</button><span class="now-s">' + sub + '</span><div class="now-b">' + (B[0] ? '<a class="nb main" href="' + esc(B[0][1]) + '">' + B[0][0] + "</a>" : "") + '<button class="nb" data-act="todo-done" data-id="' + esc(s.id) + '">Mark done</button></div><div class="now-x">' + B.slice(1).map(function (b) { return '<a href="' + esc(b[1]) + '">' + b[0] + "</a>"; }).join("") + '<button data-act="open" data-id="' + esc(s.id) + '">Open the spot</button></div></div></section>';
+  }
   function vToday() {
     if (!R.rows.length) return empty();
-    var t = today(), soon = plusDays(7), placed = R.rows.filter(function (r) { return r.spot.status === "placed"; }).length, open = R.rows.filter(function (r) { return r.open; });
+    var t = today(), soon = plusDays(7), placed = placedN(), open = R.rows.filter(function (r) { return r.open; });
     var acts = actions(), nowL = acts.filter(function (a) { return !a.due || a.due <= soon; }), later = acts.filter(function (a) { return a.due && a.due > soon; });
     var dueNow = acts.filter(function (a) { return !a.due || a.due <= t; }).length, l30 = last30();
     var waiting = open.filter(function (r) { var st = r.spot.status; return (st === "contacted" || st === "interested" || st === "deciding") && !r.spot.todo && !r.spot.followUp && !isQuiet(r); });
     var next = open.filter(function (r) { return r.spot.status === "new"; }).slice(0, 5);
-    var h = "", helpOff = false;
-    try { helpOff = localStorage.getItem("lj-help-off") === "1"; } catch (x) {}
+    var g = goalCfg(), prof = profit30(l30, placed), gp = Math.max(0, Math.min(1, prof / g.profit)), left = daysSince(g.by), h = "";
+    h += '<button class="gstrip" data-act="fold" data-v="goal" data-open="1"><span class="gs-top"><b class="num">' + money(prof) + "</b> of " + money(g.profit) + ' profit a month</span><span class="gbar"><i style="width:' + (gp * 100).toFixed(1) + '%"></i></span><span class="gs-sub">' + placed + " of " + g.machines + " machines placed · " + Math.ceil(g.profit / (30.4 * profitPack())) + " packs a day needed" + (left != null && left <= 0 ? " · " + (-left) + " days left" : "") + "</span></button>";
+    if (nowL.length) {
+      h += heroCard(nowL[0], !nowL[0].due || nowL[0].due <= t);
+      var up = nowL.slice(1, 4), rest = nowL.slice(4);
+      if (up.length) h += '<section><h3>Up next' + (dueNow > 1 ? " · " + (dueNow - 1) + " more due now" : "") + '</h3><div class="list">' + up.map(todoRow).join("") + "</div></section>";
+      if (rest.length) h += fold("rest", "More steps this week", rest.length, '<div class="list">' + rest.map(todoRow).join("") + "</div>");
+    } else if (next.length) {
+      h += heroCard({ r: next[0], text: "Go pitch " + next[0].spot.name, due: "" }, true) + '<p class="foot">Nothing is waiting on you, so this is your best spot not yet visited.</p>';
+    }
     h += idleCard(placed);
-    h += '<section><h3>Do next' + (dueNow ? " · " + dueNow + " due now" : "") + "</h3>" + (nowL.length ? '<div class="list">' + nowL.map(todoRow).join("") + "</div>" : '<div class="card"><span class="muted">Nothing is waiting on you this week. Pick a new spot below and go see it.</span></div>') + "</section>";
-    if (!helpOff) h += '<div class="card help"><b>How to use this app</b><ol><li><b>Do next</b> is your list. Tap the circle when one is done.</li><li>After every visit, call or text, open the spot, save a note and set the next step.</li><li><b>Spots</b> ranks every place. <b>Route</b> puts a day of visits in order.</li><li><b>Daily check</b> shows if today is done. Copy the report and paste it to Claude for your next moves.</li><li>Once a machine is placed, log its sales each week in <b>Sales</b>.</li></ol><button class="btn" data-act="help-off">Got it</button></div>';
     h += dailyCard(dueNow, placed);
     var pr = D.cfg.route; if (pr && pr.date >= t && Array.isArray(pr.sel)) h += '<button class="card plan" data-act="plan-route" data-go="1"><span class="grow"><b>' + esc(fmtDate(pr.date)) + " visit route</b><span class=\"small muted\">" + pr.sel.length + ' stops, in the best order from home. Tap to open it.</span></span><span class="chev" aria-hidden="true"></span></button>';
-    if (waiting.length) h += '<section><h3>Waiting on them</h3><div class="list">' + waiting.map(function (r) { return spotRow(r); }).join("") + '</div><p class="foot">These have no next step or date. Open one and set a day to check in so it does not go quiet.</p></section>';
-    if (later.length) h += '<section><h3>Coming up later</h3><div class="list">' + later.map(todoRow).join("") + "</div></section>";
-    h += goalCard(placed, l30, open.length, dueNow);
-    h += '<section><h3>Best spots you have not visited</h3><div class="list">' + next.map(function (r) { return spotRow(r); }).join("") + '</div></section><a class="btn primary wide" href="#route">Plan a visit route</a>';
+    if (waiting.length) h += fold("waiting", "Waiting on them", waiting.length, '<div class="list">' + waiting.map(function (r) { return spotRow(r); }).join("") + '</div><p class="foot">These have no next step or date. Open one and set a day to check in so it does not go quiet.</p>');
+    if (later.length) h += fold("later", "Coming up later", later.length, '<div class="list">' + later.map(todoRow).join("") + "</div>");
+    h += fold("goal", "Goal and numbers", null, goalCard(placed, l30, open.length, dueNow));
+    h += fold("best", "Best spots you have not visited", next.length, '<div class="list">' + next.map(function (r) { return spotRow(r); }).join("") + '</div><a class="btn primary wide" href="#route">Plan a visit route</a>');
+    h += fold("help", "How to use this app", null, '<div class="card help"><ol><li>The blue card is the one thing to do now. Tap its main button, then <b>Mark done</b> and write the next step.</li><li>After every visit, call or text, open the spot and tap what happened.</li><li><b>Daily check</b> shows if today is done. Copy the report and paste it to Claude for your next moves.</li><li><b>Spots</b> ranks every place. <b>Route</b> puts a day of visits in order. The call list is under Spots.</li><li>Once a machine is placed, log its sales each week in <b>Sales</b>.</li></ol></div>');
     return h;
   }
   function calText() {
@@ -309,7 +338,7 @@
   function vSheet(s) {
     var r = R.byId[s.id], e = r.est, t = e.traffic || {}, ro = D.canWrite ? "" : " disabled";
     var h = '<div class="row"><button class="btn" data-act="close">Back</button><span class="grow"></span>' + (r.rank ? '<span class="pill">Rank ' + r.rank + "</span>" : "") + "</div>";
-    h += '<div class="head"><span class="st s-' + esc(s.status) + '">' + esc(M.STATUSES[s.status] || s.status) + "</span><h2>" + esc(s.name) + '</h2><div class="muted">' + esc(s.address || "Address not recorded") + (r.drive != null ? " · about " + Math.round(r.drive) + " min from home" : "") + "</div>" + (vAt(s) ? '<div class="pills"><span class="pill warn">Be there at ' + vAt(s) + (s.visitWhy ? ": " + esc(s.visitWhy) : "") + "</span></div>" : "") + "</div>";
+    h += '<div class="head"><span class="st s-' + esc(s.status) + '">' + esc(M.STATUSES[s.status] || s.status) + "</span><h2>" + esc(s.name) + '</h2><div class="muted">' + esc(s.address || "Address not recorded") + (r.drive != null ? " · about " + Math.round(r.drive) + " min from home" : "") + "</div>" + (vAt(s) ? '<div class="pills"><span class="pill warn wrap">Be there at ' + vAt(s) + (s.visitWhy ? ": " + esc(s.visitWhy) : "") + "</span></div>" : "") + "</div>";
     var breaks = []; var ck = s.checks || {};
     if (ck.sells === "yes") breaks.push("sells Pokémon"); if (ck.machine === "yes") breaks.push("has a card machine"); if (ck.stairs === "yes") breaks.push("stairs"); if (ck.fee === "yes") breaks.push("fee of 20%+"); if (ck.adults === "yes") breaks.push("21+ only");
     if (s.cat === "gas") breaks.push("gas station: starter spot only");
@@ -318,7 +347,7 @@
     h += '<div class="quick">' + (httpsOnly(s.maps) ? '<a class="qa" href="' + esc(s.maps) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>Maps</a>' : "") + (s.phone ? '<a class="qa" href="tel:' + esc(String(s.phone).replace(/[^0-9+]/g, "")) + '" aria-label="Call store ' + esc(s.phone) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/></svg>Call</a>' : "") + '<button class="qa' + (onRoute ? " on" : "") + '" data-act="to-route" data-id="' + esc(s.id) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"/></svg>' + (onRoute ? "On route" : "Add to route") + "</button></div>";
     if (s.phone) h += '<div class="small muted">Store phone: ' + esc(s.phone) + "</div>";
     var ask = UI.askNext === s.id, cph = phoneOf(s);
-    h += '<div class="card next' + (ask ? " ask" : "") + '"><h3>' + (ask ? "Saved. What is the next step here?" : "Next step") + '</h3><div class="row"><label class="f" style="flex-basis:100%">What you need to do<textarea id="todo-in" class="one" rows="2" data-f="todo" placeholder="Example: text the manager the photo"' + ro + '>' + esc(s.todo || "") + '</textarea></label><label class="f">Do it by<input type="date" data-f="followUp" value="' + esc(s.followUp || "") + '"' + ro + "></label></div>" + (s.followUpSuggested ? '<span class="small muted">This date is a suggestion. Change it if you agreed on another day.</span>' : "") + ((s.todo || cph) ? '<div class="row">' + (s.todo ? '<button class="btn primary" data-act="todo-done" data-id="' + esc(s.id) + '"' + ro + ">Mark done</button>" : "") + (cph ? '<a class="btn" href="' + esc(smsHref(s)) + '">Text contact</a><a class="btn" href="tel:' + cph + '">Call contact</a>' : "") + "</div>" : "") + ((s.draft || cph) ? '<label class="f">Message to send (opens in Messages when you tap Text)<textarea data-f="draft"' + ro + ">" + esc(s.draft || "") + "</textarea></label>" : "") + '<span class="small muted">Leave this empty when you are waiting on them. Anything written here shows at the top of Today.</span></div>';
+    h += '<div class="card next' + (ask ? " ask" : "") + '"><h3>' + (ask ? "Saved. What is the next step here?" : "Next step") + '</h3><div class="row"><label class="f" style="flex-basis:100%">What you need to do<textarea id="todo-in" class="one" rows="2" data-f="todo" placeholder="Example: text the manager the photo"' + ro + '>' + esc(s.todo || "") + '</textarea></label><label class="f">Do it by<input type="date" data-f="followUp" value="' + esc(s.followUp || "") + '"' + ro + "></label></div>" + (s.followUpSuggested ? '<span class="small muted">This date is a suggestion. Change it if you agreed on another day.</span>' : "") + ((s.todo || cph || s.email) ? '<div class="row">' + (s.todo ? '<button class="btn primary" data-act="todo-done" data-id="' + esc(s.id) + '"' + ro + ">Mark done</button>" : "") + (cph ? '<a class="btn" href="' + esc(smsHref(s)) + '">Text contact</a><a class="btn" href="tel:' + cph + '">Call contact</a>' : "") + (s.email ? '<a class="btn" href="' + esc(mailHref(s)) + '">Write email</a>' : "") + "</div>" : "") + ((s.draft || cph || s.email) ? '<label class="f">Message to send (opens in Messages or Mail when you tap the button)<textarea data-f="draft"' + ro + ">" + esc(s.draft || "") + "</textarea></label>" : "") + '<span class="small muted">Leave this empty when you are waiting on them. Anything written here shows at the top of Today.</span></div>';
     if (s.status !== "placed") h += '<div class="card"><h3>Just visited or called? Tap what happened</h3><div class="outs">' + [["talked", "Talked, waiting on them"], ["interested", "Interested"], ["yes", "They said yes"], ["later", "Not now"], ["no", "They said no"]].map(function (o) { return '<button class="chip" data-act="outcome" data-v="' + o[0] + '" data-id="' + esc(s.id) + '"' + ro + ">" + o[1] + "</button>"; }).join("") + '</div><span class="small muted">One tap sets the status and adds a dated note. Then write the next step above.</span></div>';
     var pitch = window.LJStore ? clean(window.LJStore.page("pitch")) : ""; if (pitch && r.open) h += pitch;
     if (e.likely) h += '<div class="card hero2"><div class="grow"><span class="small muted">Middle-case profit a month</span><b class="big num">' + money(e.likely.profit) + '</b><span class="small muted num">' + money(e.low.profit) + " cautious to " + money(e.high.profit) + " strong</span></div>" + (r.open ? '<div class="yes"><b class="num">' + pct(r.pYes) + '</b><span class="small muted">chance of a yes</span></div>' : "") + "</div>";
@@ -360,6 +389,37 @@
     return h;
   }
 
+  /* ---------- visit mode: one stop at a time ---------- */
+  var VOUT = { yes: ["yes", "They said yes.", "Text to set the install day, then get the agreement signed", 1, "Hi [name], this is LJ Card Vending. Thank you for saying yes to the trading card machine at [store]. What day works best for us to bring it in?"], interested: ["interested", "They are interested.", "Text the packet and video, then check in", 2, "Hi [name], this is LJ Card Vending. Thank you for talking with us today at [store]. Here is the info packet and a short video of the machine. What questions can I answer?"], talked: ["contacted", "Talked to them. Waiting to hear back.", "Text a check-in and ask for a decision date", 2, "Hi [name], this is LJ Card Vending. Thank you for your time today at [store]. Here is the info packet and a short video of the machine. Is there anything else you need from us to decide?"], away: [null, "Visited. The person who decides was not in.", "Go back when the person who decides is in", 2, ""], later: ["not_now", "Not now. Come back later.", "Come back and ask again", 30, ""], no: ["no", "They said no.", "", 0, ""] };
+  var VLAB = [["yes", "They said yes"], ["interested", "Interested"], ["talked", "Talked, waiting"], ["away", "Decider not in"], ["later", "Not now"], ["no", "They said no"]];
+  function visitSave() { try { if (UI.visit) localStorage.setItem("lj-visit", JSON.stringify(UI.visit)); else localStorage.removeItem("lj-visit"); } catch (x) {} }
+  function visitStart(ids) { UI.visit = { ids: ids, i: 0, step: "arrive", out: null, log: {}, day: today() }; visitSave(); }
+  function vVisit() {
+    var V = UI.visit, n = V.ids.length, s = D.spots[V.ids[V.i]], ro = D.canWrite ? "" : " disabled";
+    var h = '<div class="vhead"><button class="btn" data-act="visit-end">End visits</button><span class="grow"></span><span class="small muted num">' + (V.step === "done" ? "All stops done" : "Stop " + (V.i + 1) + " of " + n) + '</span></div><div class="vdots" aria-hidden="true">' + V.ids.map(function (id, i) { return '<i class="' + (V.log[id] ? "d " + V.log[id] : i === V.i && V.step !== "done" ? "cur" : "") + '"></i>'; }).join("") + "</div>";
+    if (V.step === "done" || !s) {
+      var cnt = {}; Object.keys(V.log).forEach(function (k) { cnt[V.log[k]] = (cnt[V.log[k]] || 0) + 1; });
+      h += '<div class="card"><h2>Visits done</h2><span class="muted">' + Object.keys(V.log).length + " of " + n + " stops logged. " + VLAB.filter(function (o) { return cnt[o[0]]; }).map(function (o) { return o[1] + ": " + cnt[o[0]]; }).join(". ") + (cnt.skip ? ". Skipped: " + cnt.skip : "") + '.</span><span class="small muted">Every stop has its note and next step saved. Copy the report and paste it to Claude to get tomorrow\'s plan.</span><div class="row"><button class="btn primary" data-act="copy-report">Copy today\'s report for Claude</button><button class="btn" data-act="visit-end">Close</button></div><span class="small muted" id="rep-msg"></span><textarea id="rep-box" class="hide" readonly rows="8" aria-label="Report text"></textarea></div>';
+      return h;
+    }
+    var store = String(s.phone || "").replace(/[^0-9+]/g, ""), last = (s.notes || []).filter(function (x) { return x && x.by !== "Claude"; }).slice(-1)[0];
+    if (V.step === "arrive") {
+      h += '<div class="card vcard"><span class="st s-' + esc(s.status) + '">' + esc(M.STATUSES[s.status] || s.status) + "</span><h2>" + esc(s.name) + '</h2><span class="muted">' + esc(s.address || "") + '</span><div class="row">' + (httpsOnly(s.maps) ? '<a class="btn primary" href="' + esc(s.maps) + '">Directions</a>' : "") + (store ? '<a class="btn" href="tel:' + esc(store) + '">Call store</a>' : "") + '<button class="btn" data-act="open" data-id="' + esc(s.id) + '">Full page</button></div></div>';
+      h += '<div class="card"><h3>When you walk in</h3><p class="say">' + (s.contact ? (/^ask for/i.test(s.contact) ? "" : "Ask for ") + esc(String(s.contact).split(/[.(]/)[0].slice(0, 70)) + "." : "“Who decides on placing machines here, and are they in right now?”") + "</p>" + (s.todo ? '<span class="small"><b>Your step here:</b> ' + esc(s.todo) + "</span>" : "") + (last ? '<span class="small muted">Last note, ' + esc(last.d) + ": " + esc(String(last.t).slice(0, 220)) + "</span>" : "") + '<span class="small muted">Leave with three things: a name, a number and a day.</span></div>';
+      var pitch = window.LJStore ? clean(window.LJStore.page("pitch")) : ""; if (pitch) h += fold("pitch", "What to say", null, pitch);
+      h += '<div class="card"><h3>What happened?</h3><div class="vouts">' + VLAB.map(function (o) { return '<button class="vo v-' + o[0] + '" data-act="visit-out" data-v="' + o[0] + '"' + ro + ">" + o[1] + "</button>"; }).join("") + '</div><span class="small muted">One tap saves the result with today\'s date. The next screen writes the follow-up for you.</span></div><button class="btn" data-act="visit-skip">Skip this stop</button>';
+      return h;
+    }
+    var O = VOUT[V.out] || VOUT.talked, lab = (VLAB.filter(function (o) { return o[0] === V.out; })[0] || ["", ""])[1], cn = s.contact && !/^ask for|decides/i.test(s.contact) ? String(s.contact).split(/[,(]/)[0].trim() : "";
+    h += '<div class="card"><span class="pill s-' + esc(O[0] || "contacted") + '" style="align-self:flex-start">Saved: ' + esc(lab) + "</span><h2>" + esc(s.name) + "</h2>";
+    h += '<div class="row"><label class="f">Who did you talk to?<input type="text" id="v-contact" value="' + esc(cn) + '" placeholder="Name and role"' + ro + '></label><label class="f">Their phone<input type="tel" id="v-phone" value="' + esc(phoneOf(s)) + '" placeholder="Cell number"' + ro + "></label></div>";
+    if (V.out !== "no") h += '<label class="f">Next step<textarea id="v-todo" class="one" rows="2"' + ro + ">" + esc(O[2]) + '</textarea></label><div class="row"><label class="f">Do it by<input type="date" id="v-due" value="' + esc(plusDays(O[3])) + '"' + ro + "></label></div>";
+    h += '<label class="f">' + (V.out === "no" ? "Why did they say no? (optional)" : V.out === "away" ? "When are they in? Anything else?" : "Anything to remember? (optional)") + '<textarea id="v-note" class="one" rows="2"' + ro + "></textarea></label>";
+    if (O[4]) h += '<label class="f">Follow-up text, written for you. It opens in Messages from the spot\'s Text button.<textarea id="v-draft" rows="5"' + ro + ">" + esc(O[4].replace("[store]", s.name)) + "</textarea></label>";
+    h += '<button class="btn primary wide" data-act="visit-save"' + ro + ">" + (V.i + 1 < n ? "Save and go to the next stop" : "Save and finish") + "</button></div>";
+    return h;
+  }
+
   /* ---------- route ---------- */
   function routeCands() { return R.rows.filter(function (r) { return r.open && M.hasGeo(r.spot); }); }
   function autoPick() {
@@ -371,6 +431,7 @@
   }
   function vRoute() {
     if (!R.rows.length) return empty();
+    if (UI.visit) return vVisit();
     if (!UI.routeSel) autoPick();
     var S = R.S, sel = UI.routeSel.map(function (id) { return D.spots[id]; }).filter(function (s) { return s && M.hasGeo(s); });
     var st = UI.routeStart.split(":"), startMin = (+st[0]) * 60 + (+st[1] || 0), rt = M.route(sel, S, startMin), links = M.mapsLinks(rt.legs, S);
@@ -381,7 +442,7 @@
       h += '<div class="card"><h3>' + esc(fmtDate(UI.routeDate)) + " · " + rt.legs.length + " stops · " + (rt.totalMin / 60).toFixed(1) + " hours · " + Math.round(rt.miles) + ' miles</h3><div class="list">' + rt.legs.map(function (l, i) {
         var r = R.byId[l.spot.id];
         return '<button class="spot" data-act="open" data-id="' + esc(l.spot.id) + '"><span class="rk num">' + (i + 1) + '</span><span class="grow"><span class="nm">' + esc(l.spot.name) + '</span><span class="meta"><span><b>' + clock(l.arrive) + "</b></span><span>" + Math.round(l.driveMin) + ' min drive</span><span class="st s-' + esc(l.spot.status) + '">' + esc(M.STATUSES[l.spot.status]) + "</span></span>" + (l.fixed ? '<span class="small" style="display:block;margin-top:3px"><b>Timed stop' + (l.late ? ", running late" : "") + ":</b> be there at " + vAt(l.spot) + (l.spot.visitWhy ? ". " + esc(l.spot.visitWhy) : "") + "</span>" : "") + (l.spot.todo ? '<span class="small" style="display:block;margin-top:3px"><b>To do:</b> ' + esc(l.spot.todo) + "</span>" : "") + (l.spot.contact ? '<span class="small muted" style="display:block;margin-top:2px">Ask for: ' + esc(String(l.spot.contact).slice(0, 80)) + "</span>" : "") + '</span><span class="rt"><b class="num">' + (r && r.est.likely ? money(r.est.likely.profit) : "") + '</b></span><span class="chev" aria-hidden="true"></span></button>';
-      }).join("") + '</div><span class="small muted">Home by about ' + clock(startMin + rt.totalMin) + ". " + S.stopMin + " minutes allowed per stop. Drive times are estimates from distance, not live traffic. Check each store's hours before you go.</span><div class=\"row\">" + links.map(function (u, i) { return '<a class="btn primary" href="' + esc(u) + '">Open in Google Maps' + (links.length > 1 ? " (part " + (i + 1) + ")" : "") + "</a>"; }).join("") + "</div></div>";
+      }).join("") + '</div><span class="small muted">Home by about ' + clock(startMin + rt.totalMin) + ". " + S.stopMin + " minutes allowed per stop. Drive times are estimates from distance, not live traffic. Check each store's hours before you go.</span><div class=\"row\"><button class=\"btn primary\" data-act=\"visit-start\">Start visits, one stop at a time</button></div><div class=\"row\">" + links.map(function (u, i) { return '<a class="btn" href="' + esc(u) + '">Open in Google Maps' + (links.length > 1 ? " (part " + (i + 1) + ")" : "") + "</a>"; }).join("") + "</div></div>";
     } else h += '<div class="card"><span class="muted">No stops picked. Tick spots below or use the button above.</span></div>';
     h += '<h3>Pick stops</h3><div class="list">' + routeCands().slice(0, 40).map(function (r) {
       var on = UI.routeSel.indexOf(r.spot.id) >= 0;
@@ -503,6 +564,23 @@
     else if (act === "copy-report") { var rt = reportText(), okc = function () { var e1 = $("rep-msg"); if (e1) e1.textContent = "Copied. Paste it into your chat with Claude."; }, bad = function () { var e2 = $("rep-msg"); if (!e2) return; e2.textContent = "Copy was blocked. Press and hold the text below, choose Select All, then Copy."; var bx = $("rep-box"); if (bx) { bx.value = rt; bx.className = ""; bx.focus(); bx.select(); } }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(rt).then(okc, bad); else bad(); }
     else if (act === "call-list") { UI.filter = "call"; UI.view = "list"; }
     else if (act === "leave-fix") { UI.routeStart = el.dataset.v; render(); }
+    else if (act === "visit-start") { var vs = UI.routeSel.map(function (x) { return D.spots[x]; }).filter(function (x) { return x && M.hasGeo(x); }), vst = UI.routeStart.split(":"), vr = M.route(vs, R.S, (+vst[0]) * 60 + (+vst[1] || 0)); if (!vr.legs.length) return; visitStart(vr.legs.map(function (l) { return l.spot.id; })); render(); scrollTo(0, 0); }
+    else if (act === "visit-end") { UI.visit = null; visitSave(); render(); }
+    else if (act === "visit-skip" && UI.visit) { var V1 = UI.visit; V1.log[V1.ids[V1.i]] = "skip"; V1.i++; V1.step = V1.i >= V1.ids.length ? "done" : "arrive"; V1.out = null; visitSave(); render(); scrollTo(0, 0); }
+    else if (act === "visit-out" && UI.visit) { var V2 = UI.visit, vid = V2.ids[V2.i], vsp = D.spots[vid], VO = VOUT[el.dataset.v]; if (!vsp || !VO) return; var vp = { notes: (vsp.notes || []).concat([{ d: today(), by: me || "You", t: VO[1] }]).slice(-60) }; if (VO[0]) vp.status = VO[0]; if (el.dataset.v === "no") { vp.todo = ""; vp.followUp = ""; } saveSpot(vid, vp); V2.out = el.dataset.v; V2.step = "after"; V2.log[vid] = el.dataset.v; visitSave(); render(); scrollTo(0, 0); }
+    else if (act === "visit-save" && UI.visit) {
+      var V3 = UI.visit, sid = V3.ids[V3.i], ss = D.spots[sid], gv = function (k) { var e = $(k); return e ? e.value.trim() : ""; }, sp3 = {}, nm = gv("v-contact"), phn = gv("v-phone"), nt = gv("v-note"), dr = gv("v-draft");
+      if (ss) {
+        if (nm) sp3.contact = nm;
+        if (phn && phn.replace(/[^0-9]/g, "") !== phoneOf(ss)) sp3.phone2 = phn + (ss.phone2 ? " · earlier: " + ss.phone2 : "");
+        if ($("v-todo")) { sp3.todo = gv("v-todo"); sp3.followUp = sp3.todo ? gv("v-due") : ""; sp3.followUpSuggested = false; }
+        if (dr) sp3.draft = dr.replace(/ ?\[name\]/g, nm ? " " + nm.split(/[\s,]/)[0] : "");
+        if (nt) sp3.notes = (ss.notes || []).concat([{ d: today(), by: me || "You", t: nt }]).slice(-60);
+        saveSpot(sid, sp3);
+      }
+      V3.i++; V3.step = V3.i >= V3.ids.length ? "done" : "arrive"; V3.out = null; visitSave(); render(); scrollTo(0, 0);
+    }
+    else if (act === "fold") { var fk = el.dataset.v; UI.fold[fk] = el.dataset.open ? true : !UI.fold[fk]; render(); if (el.dataset.open) { var fe = $("fold-" + fk); if (fe && fe.scrollIntoView) fe.scrollIntoView({ block: "start", behavior: "smooth" }); } }
     else if (act === "help-off") { try { localStorage.setItem("lj-help-off", "1"); } catch (x) {} render(); }
     else if (act === "merge-go") { var mf = $("merge-file"); if (mf) mf.click(); }
     else if (act === "set-view") { UI.view = el.dataset.v === "map" ? "map" : "list"; UI.mapView = null; render(); }
